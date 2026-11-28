@@ -1,0 +1,15 @@
+name: dialbench-166
+services:
+  workbench:
+    build: .
+    image: dialbench-inspection:166
+    init: true
+    network_mode: bridge
+    ports:
+      - "127.0.0.1:${DIALBENCH_PORT:-8221}:8080"
+    environment:
+      DIALBENCH_DATA: /data
+    volumes:
+      - survey-evidence:/data
+volumes:
+  survey-evidence:
