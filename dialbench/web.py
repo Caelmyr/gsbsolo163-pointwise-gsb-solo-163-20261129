@@ -11,6 +11,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from .archive import create_exchange, public_check, verify_exchange
 from .demo import TRAINING_LABEL, TRAINING_SOURCE, survey_frames
+from .ammeter_demo import AMMETER_LABEL, AMMETER_SOURCE, ammeter_frames
 from .export import capture_uploads, encoded_csv, fields_for, graphic, grid_csv
 from .frame import Scene, from_upload
 from .fieldreport import field_sheets
@@ -122,6 +123,15 @@ def create_app(data_root=None):
     @app.post("/api/workspaces/demo")
     def demo():
         workspace = store.create_demo(TRAINING_SOURCE, TRAINING_LABEL, "Synthetic instrument dial photos and registered repeats", survey_frames())
+        return jsonify(workspace)
+
+    @app.post("/api/workspaces/ammeter-demo")
+    def ammeter_demo():
+        workspace = store.create_demo(
+            AMMETER_SOURCE, AMMETER_LABEL,
+            "Current-standard photos of a pointer milliammeter with pure-red needle tips and independent repeats",
+            ammeter_frames(),
+        )
         return jsonify(workspace)
 
     @app.get("/api/workspaces/<workspace_id>")

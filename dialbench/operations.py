@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import colour, colour_change, cover, contours, inlets, lineaments, graduations, mosaic, patch_grid, native_check, objects, optical_quality, dial_repeat, quality, reflectance, registration, render, routes, scale, pointer, texture, transects
+from . import colour, colour_change, cover, contours, inlets, lineaments, graduations, mosaic, patch_grid, native_check, objects, optical_quality, dial_repeat, quality, reflectance, registration, render, routes, scale, pointer, texture, transects, ammeter_calibration
 from .store import hash_data, json_text
 from .values import InputError, mapping, record_id, sequence
 
@@ -33,6 +33,10 @@ class Operation:
 TOOLS = OrderedDict([
     ("needle-ledger", Operation("Needle rail ledger", "Dial pointers", 1, 1, "line", pointer.pointer_ledger,
                                 {"dark_maximum": .23, "flank_offset_px": 1}, "selection", "linear light")),
+    ("ammeter-calibration", Operation("Needle rail ledger", "Dial pointers", 2, 8, "none", ammeter_calibration.calibration_ledger,
+                                      {}, "selection", "mA")),
+    ("ammeter-repeat", Operation("Needle repeat check", "Repeat examination", 1, 1, "none", ammeter_calibration.red_tip_repeat,
+                                 {}, "selection", "mA")),
     ("needle-axial", Operation("Original pointer axial profile", "Dial pointers", 1, 1, "line", pointer.axial_profile,
                                 {"dark_maximum": .23}, "selection", "linear light")),
     ("graduation-ledger", Operation("Graduation arc ledger", "Printed graduation", 1, 1, "line", graduations.arc_ledger,

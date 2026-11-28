@@ -281,6 +281,8 @@ function updateFields() {
   element("drawing-instructions").textContent = {
     "needle-ledger":"Mark the hub, followed by the two original tip positions.",
     "graduation-ledger":"Mark the hub and a point on each original scale ring.",
+    "ammeter-calibration":"Select every current-standard photo (not the repeats) and load the exercise values, or supply standards JSON: applied_ma, tolerance_ma and precision per photo, in capture order.",
+    "ammeter-repeat":"Select one independent repeat photo, then the saved ledger and the applied standard point being repeated.",
   }[operation()] || instructions[tool.drawing];
   element("parameter-fields").replaceChildren(...Object.entries(tool.defaults).map(([field, value]) => configureField(field,value)));
   element("advanced").value = "";
@@ -294,9 +296,19 @@ function updateFields() {
     "needle-axial":{points:[[232,153],[143,93]]},
     "needle-repeat":{points:[[135,87],[149,87],[149,102],[135,102]]},
     "graduation-ledger":{points:[[232,153],[330,153],[339,153]]},
+    "ammeter-calibration":{hub:[[232,153]],standards:[
+      {code:"S1",applied_ma:5.0,tolerance_ma:0.60,precision:"standard"},
+      {code:"S2",applied_ma:10.0,tolerance_ma:0.60,precision:"standard"},
+      {code:"S3",applied_ma:15.0,tolerance_ma:0.60,precision:"standard"},
+      {code:"P1",applied_ma:8.0,tolerance_ma:0.22,ordinary_tolerance_ma:0.60,precision:"narrow"},
+      {code:"P2",applied_ma:13.0,tolerance_ma:0.22,ordinary_tolerance_ma:0.60,precision:"narrow"},
+    ]},
   };
   element("advanced").placeholder = JSON.stringify(examples[operation()] || {});
   configureControlPatches(state.current?.measurement.synthetic && examples[operation()]);
+  if (operation() === "ammeter-calibration" && !element("advanced").value.trim()) {
+    element("advanced").value = JSON.stringify(examples["ammeter-calibration"],null,2);
+  }
   const others = state.captures.filter(item => item.id !== state.current?.id);
   const extra = element("other-captures");
   if (tool.maximum === 2) {
@@ -345,6 +357,8 @@ const savedInput = {
     readout:guide => "original needle tip " + guide.tip_xy.join(", ")},
   "graduation-repeat": {source:"graduation-ledger", parameter:"graduation_finding", label:"Saved graduation ring",
     readout:guide => "original ring radius " + guide.radius_px},
+  "ammeter-repeat": {source:"ammeter-calibration", parameter:"calibration_finding", label:"Saved needle rail ledger",
+    readout:guide => "bias " + guide.zero_bias_ma + " mA · gain " + guide.gain_ma_per_degree + " mA/°"},
 };
 
 function updateSavedOriginalField() {
@@ -360,6 +374,21 @@ function updateSavedOriginalField() {
     option(item.id, item.report.captures[0].name + " · " + config.readout(item.report.guidance))
   ));
   if (available.some(item => item.id === previous)) select.value = previous;
+  updateStandardField();
+}
+
+function updateStandardField() {
+  const holder = element("standard-field");
+  holder.hidden = operation() !== "ammeter-repeat";
+  const select = element("standard-code");
+  const chosenId = element("saved-original").value;
+  const finding = state.results.find(item => item.id === chosenId && item.operation === "ammeter-calibration");
+  const rows = finding?.report.guidance?.readings || [];
+  const previous = select.value;
+  select.replaceChildren(option("", "Choose the applied standard"), ...rows.map(row =>
+    option(row.code, row.code + " · " + row.applied_ma + " mA ± " + row.tolerance_ma + " mA")
+  ));
+  if (rows.some(row => row.code === previous)) select.value = previous;
 }
 
 function useSavedOriginal(params) {
@@ -376,6 +405,20 @@ function useSavedOriginal(params) {
     throw new Error("Choose a repeat on the same detector grid, pixel spacing and orientation.");
   }
   params[config.parameter] = guide;
+  if (operation() === "ammeter-repeat") {
+    const code = element("standard-code").value;
+    if (!code) throw new Error("Choose the applied standard point to repeat.");
+    params.standard_code = code;
+  }
+}
+
+function ammeterExerciseParams() {
+  const custom = element("advanced").value.trim() || element("advanced").placeholder;
+  const advanced = JSON.parse(custom);
+  if (!advanced || typeof advanced !== "object" || Array.isArray(advanced)) {
+    throw new Error("Advanced parameters must be a JSON object.");
+  }
+  return {...advanced};
 }
 
 function inputForMeasurement(save) {
@@ -384,7 +427,19 @@ function inputForMeasurement(save) {
   if (!selected) throw new Error("Choose a capture first.");
   const captures = [selected.id];
   if (tool.maximum === 2 && element("secondary")?.value) captures.push(element("secondary").value);
-  if (tool.maximum > 2) captures.push(...Array.from(document.querySelectorAll(".timed-choice:checked")).map(item => item.value));
+  if (tool.maximum > 2) {
+    const checked = Array.from(document.querySelectorAll(".timed-choice:checked")).map(item => item.value);
+    if (operation() === "ammeter-calibration" && !checked.length) {
+      const standard = state.captures.filter(item => item.measurement.specimen_kind === "dial-face");
+      return {
+        operation: operation(),
+        captures: standard.map(item => item.id),
+        params: ammeterExerciseParams(),
+        save,
+      };
+    }
+    captures.push(...checked);
+  }
   if (captures.length < tool.minimum) throw new Error("Select at least " + tool.minimum + " captures.");
   const params = {};
   for (const input of document.querySelectorAll("[data-parameter]")) {
@@ -407,8 +462,7 @@ function inputForMeasurement(save) {
   }
   if (savedInput[operation()]) useSavedOriginal(params);
   return { operation:operation(), captures, params, save };
-}
-function metrics(target, statistics) {
+}function metrics(target, statistics) {
   const stats = make("div",undefined,"metrics");
   for (const [name,value] of Object.entries(statistics || {})) {
     const metric = make("div", undefined, "metric");
@@ -592,6 +646,7 @@ on("overlay","pointermove",ev => {
 on("overlay","click",ev => pick(ev).catch(err));
 on("capture-image","load",drawOverlay);
 on("operation","change",() => {resetMarks(); updateFields();});
+on("saved-original","change",updateStandardField);
 on("survey-select","change",ev => {if (ev.target.value) loadSurvey(ev.target.value).catch(err);});
 on("view-style","change",() => paintView().catch(err));
 on("palette","change",() => paintView().catch(err));
@@ -604,6 +659,13 @@ click("open-demo",async () => {
   await listSurveys();
   await loadSurvey(survey.id);
   notice("Demo strip ready.");
+});
+click("open-ammeter-demo",async () => {
+  notice("Opening the milliammeter calibration fixture…");
+  const survey = await fetchJSON("/api/workspaces/ammeter-demo",json({}));
+  await listSurveys();
+  await loadSurvey(survey.id);
+  notice("Milliammeter A-7 standards and repeats ready.");
 });
 click("new-survey",() => element("survey-dialog").showModal());
 click("upload-capture",() => element("upload-dialog").showModal());

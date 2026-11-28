@@ -10,9 +10,22 @@ from .values import InputError, integer, member, now_iso, text_value
 
 STATES = ("verified", "retake", "note")
 
+CALIBRATION_OPERATIONS = {"ammeter-calibration", "ammeter-repeat"}
+
 
 def eligibility(result, arrays):
     decision = result.report.get("decision")
+    if result.operation in CALIBRATION_OPERATIONS:
+        if isinstance(decision, dict) and decision.get("usable") is False:
+            return {
+                "eligible": False,
+                "evidence_revision": result.fingerprint,
+                "reason": decision.get("reason") or "The calibration evidence does not support verification.",
+            }
+        return {
+            "eligible": True, "evidence_revision": result.fingerprint,
+            "reason": "The saved calibration evidence supports this finding's commitments.",
+        }
     if isinstance(decision, dict) and decision.get("usable") is False:
         return {
             "eligible": False,
